@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "clipper-library",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "blendet",
+    "shortDescription": "Replay-buffer game clipper for Windows",
+    "longDescription": "Clipper keeps the last few minutes of gameplay in memory and saves a clip when you press a hotkey.",
+    "copyright": "MIT License",
+    "externalBin": ["binaries/clipper-recorder"],
+    "resources": {
+      "binaries/ffmpeg.exe": "ffmpeg.exe",
+      "binaries/FFmpeg-LICENSE.txt": "FFmpeg-LICENSE.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  }
+}

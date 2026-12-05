@@ -1,0 +1,13 @@
+# Build output
+/dist/
+target/
+node_modules/
+library/dist/
+library/src-tauri/gen/
+
+# Filled in by scripts/release.ps1 (FFmpeg and the recorder sidecar)
+library/src-tauri/binaries/
+
+# Local-only settings
+.cargo/config.toml
+.impeccable/
