@@ -29,7 +29,8 @@
 
   async function save() {
     try {
-      const saved = await api.saveConfig($state.snapshot(c));
+      // The on/off switch belongs to the tray: take its current value, not the one from when this page opened.
+      const saved = await api.saveConfig({ ...$state.snapshot(c), recording_enabled: config.recording_enabled });
       saveState = "Saved";
       onsaved?.(saved);
       setTimeout(() => saveState === "Saved" && (saveState = ""), 1500);

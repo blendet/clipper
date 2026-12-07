@@ -11,3 +11,6 @@ library/src-tauri/binaries/
 # Local-only settings
 .cargo/config.toml
 .impeccable/
+
+# Launch-video tool output (includes a browser profile)
+brag-output/

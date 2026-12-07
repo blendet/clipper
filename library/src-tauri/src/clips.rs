@@ -44,25 +44,36 @@ pub fn list(cfg: &Config) -> anyhow::Result<Vec<Clip>> {
     }
 
     let mut files: Vec<(PathBuf, String)> = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&cfg.clips_dir) {
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                if e.file_name() == EXPORTS_DIR {
-                    continue;
-                }
-                let game = e.file_name().to_string_lossy().to_string();
-                if let Ok(inner) = std::fs::read_dir(&p) {
-                    for f in inner.flatten() {
-                        if is_mp4(&f.path()) {
-                            files.push((f.path(), game.clone()));
-                        }
+    // A folder we could not read (drive unplugged, offline share) must not count as empty,
+    // or its favourites would be forgotten below.
+    let mut complete = true;
+    match std::fs::read_dir(&cfg.clips_dir) {
+        Ok(entries) => {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if e.file_name() == EXPORTS_DIR {
+                        continue;
                     }
+                    let game = e.file_name().to_string_lossy().to_string();
+                    match std::fs::read_dir(&p) {
+                        Ok(inner) => {
+                            for f in inner.flatten() {
+                                if is_mp4(&f.path()) {
+                                    files.push((f.path(), game.clone()));
+                                }
+                            }
+                        }
+                        Err(_) => complete = false,
+                    }
+                } else if is_mp4(&p) {
+                    files.push((p, "Other".into()));
                 }
-            } else if is_mp4(&p) {
-                files.push((p, "Other".into()));
             }
         }
+        // Not created yet, or on a drive that is unplugged: show nothing, forget nothing.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => complete = false,
+        Err(e) => anyhow::bail!("Could not open the clips folder {}: {e}", cfg.clips_dir.display()),
     }
 
     let mut clips = Vec::with_capacity(files.len());
@@ -99,8 +110,10 @@ pub fn list(cfg: &Config) -> anyhow::Result<Vec<Clip>> {
         });
     }
     // Forget files that were deleted outside the app.
-    for gone in known.keys() {
-        tx.execute("DELETE FROM clips WHERE path=?1", params![gone])?;
+    if complete {
+        for gone in known.keys() {
+            tx.execute("DELETE FROM clips WHERE path=?1", params![gone])?;
+        }
     }
     tx.commit()?;
     clips.sort_by(|a, b| b.created.cmp(&a.created));
@@ -183,4 +196,29 @@ pub fn thumb_path(path: &str) -> Option<PathBuf> {
         h = h.wrapping_mul(0x100000001b3);
     }
     Some(clipper_common::paths::thumbs_dir().join(format!("{h:016x}.jpg")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_folder_keeps_favorites() {
+        let home = std::env::temp_dir().join(format!("clipper-test-{}", std::process::id()));
+        std::env::set_var("CLIPPER_HOME", &home);
+        let clips_dir = home.join("clips");
+        let cfg = Config { clips_dir: clips_dir.clone(), ..Config::default() };
+        let fav = clips_dir.join("Game").join("a.mp4").display().to_string();
+        set_favorite(&fav, true).unwrap();
+
+        // Folder missing (drive unplugged): empty list, favourite kept.
+        assert!(list(&cfg).unwrap().is_empty());
+        assert_eq!(db::favorite_paths().len(), 1);
+
+        // Folder readable and the file really gone: forgotten.
+        std::fs::create_dir_all(&clips_dir).unwrap();
+        list(&cfg).unwrap();
+        assert!(db::favorite_paths().is_empty());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }
